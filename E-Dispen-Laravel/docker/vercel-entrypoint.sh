@@ -15,7 +15,7 @@ mkdir -p \
 # Generate package & service manifests cleanly inside writable /tmp
 CACHE_STORE=array php /var/www/html/artisan package:discover --ansi || true
 
-# Inisialisasi migrasi & seeder awal secara aman di PostgreSQL cloud jika belum tersedia
+# Inisialisasi migrasi & seeder awal secara aman di MySQL cloud jika belum tersedia
 CACHE_STORE=array php /var/www/html/artisan edispen:ensure-database || true
 
 if [ "$(id -u)" = "0" ]; then

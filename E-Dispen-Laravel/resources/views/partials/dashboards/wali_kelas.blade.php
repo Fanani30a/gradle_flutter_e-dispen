@@ -152,7 +152,7 @@
         </button>
         <div class="page-header-info">
           <h2>Laporan Dispensasi Kelas</h2>
-          <p>Rekapitulasi langsung PostgreSQL kelas <span id="waliReportClassLabel">-</span></p>
+          <p>Rekapitulasi langsung MySQL kelas <span id="waliReportClassLabel">-</span></p>
         </div>
       </section>
 

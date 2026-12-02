@@ -144,7 +144,7 @@ document.addEventListener('DOMContentLoaded', () => {
         body: isFormData ? body : (body !== null ? JSON.stringify(body) : null)
       });
     } catch (networkErr) {
-      throw new Error('Tidak dapat terhubung ke server E-Dispen. Pastikan server Laravel & PostgreSQL sedang aktif, lalu muat ulang halaman.');
+      throw new Error('Tidak dapat terhubung ke server E-Dispen. Pastikan server Laravel & MySQL sedang aktif, lalu muat ulang halaman.');
     }
 
     if (response.status === 419 && !_retriedCsrf && url !== '/api/bootstrap') {

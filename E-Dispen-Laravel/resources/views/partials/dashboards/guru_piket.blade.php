@@ -112,7 +112,7 @@
         </div>
         <div class="page-header-info">
           <h2>PENGAJUAN DISPENSASI</h2>
-          <p>Putuskan pengajuan siswa langsung ke database PostgreSQL & terbitkan QR otomatis.</p>
+          <p>Putuskan pengajuan siswa langsung ke database MySQL & terbitkan QR otomatis.</p>
         </div>
       </section>
 

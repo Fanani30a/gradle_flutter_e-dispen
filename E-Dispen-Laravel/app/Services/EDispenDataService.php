@@ -598,9 +598,11 @@ class EDispenDataService
             ->values();
 
         $dbDriver = (string) config('database.default');
-        $dbLabel = $dbDriver === 'pgsql'
-            ? 'PostgreSQL Cloud (' . (config('database.connections.pgsql.host') ?: 'Remote URL') . ')'
-            : 'SQLite Lokal (' . basename((string) config('database.connections.sqlite.database')) . ')';
+        $dbLabel = match ($dbDriver) {
+            'mysql', 'mariadb' => 'MySQL (' . (config("database.connections.{$dbDriver}.host") ?: 'Remote') . ' · ' . (config("database.connections.{$dbDriver}.database") ?: 'edispen') . ')',
+            'pgsql' => 'PostgreSQL (' . (config('database.connections.pgsql.host') ?: 'Remote URL') . ')',
+            default => 'SQLite Lokal (' . basename((string) config('database.connections.sqlite.database')) . ')',
+        };
 
         return [
             'generatedAt' => now()->format('d M Y, H:i:s') . ' WIB',

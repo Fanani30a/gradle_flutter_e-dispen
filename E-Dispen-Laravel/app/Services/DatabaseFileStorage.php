@@ -9,7 +9,7 @@ use Illuminate\Support\Str;
 use Throwable;
 
 /**
- * Mengelola penyimpanan file unggahan secara permanen di database (Neon/PostgreSQL & SQLite)
+ * Mengelola penyimpanan file unggahan secara permanen di database (MySQL & SQLite)
  * sambil menjaga cerminan disk lokal opsional untuk kompatibilitas lingkungan dev & pengujian.
  */
 class DatabaseFileStorage

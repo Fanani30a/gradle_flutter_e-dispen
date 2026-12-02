@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="csrf-token" content="{{ csrf_token() }}" />
   <title>E-DISPEN | Aplikasi Dispensasi Sekolah</title>
-  <meta name="description" content="Aplikasi dispensasi sekolah terhubung untuk siswa, wali kelas, guru mapel, dan guru piket berbasis Laravel dan PostgreSQL." />
+  <meta name="description" content="Aplikasi dispensasi sekolah terhubung untuk siswa, wali kelas, guru mapel, guru piket, dan admin berbasis Laravel dan MySQL." />
   <meta name="theme-color" content="#e12525" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />

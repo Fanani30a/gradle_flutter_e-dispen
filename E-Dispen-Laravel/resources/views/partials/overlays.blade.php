@@ -49,7 +49,7 @@
     <section id="quickMenuGuidePage" class="quick-menu-guide" aria-labelledby="quickMenuGuideTitle" hidden>
       <button type="button" id="quickMenuGuideBack" class="quick-menu-guide-back">‹ <span>Kembali ke menu</span></button>
       <h1 id="quickMenuGuideTitle">Panduan Penggunaan</h1>
-      <p>Seluruh peran tersambung ke database PostgreSQL yang sama:</p>
+      <p>Seluruh peran tersambung ke database MySQL yang sama:</p>
       <ol>
         <li><strong>Siswa</strong> mengajukan dispensasi dan melampirkan surat pendukung.</li>
         <li><strong>Guru Piket</strong> memutuskan (Setujui / Tolak) dan menerbitkan QR Code resmi.</li>
