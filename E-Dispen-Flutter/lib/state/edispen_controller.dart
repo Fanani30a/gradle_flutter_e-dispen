@@ -1,10 +1,9 @@
-import 'dart:io' show Platform;
-
 import 'package:flutter/foundation.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../models/edispen_models.dart';
 import '../services/edispen_api_client.dart';
+import '../services/platform_helper.dart';
 
 class ToastNotification {
   const ToastNotification({required this.message, this.isError = false});
@@ -201,6 +200,7 @@ class EDispenController extends ChangeNotifier {
     String? timeRange,
     required String reason,
     String? attachmentPath,
+    Uint8List? attachmentBytes,
     String? attachmentName,
   }) {
     if (reason.trim().length < 5) {
@@ -214,6 +214,7 @@ class EDispenController extends ChangeNotifier {
         timeRange: timeRange,
         reason: reason,
         attachmentPath: attachmentPath,
+        attachmentBytes: attachmentBytes,
         attachmentName: attachmentName,
       ),
       fallbackSuccess: 'Pengajuan dispensasi berhasil dikirim ke Guru Piket.',
@@ -314,8 +315,8 @@ class EDispenController extends ChangeNotifier {
         fallbackSuccess: 'Semua notifikasi ditandai sudah dibaca.',
       );
 
-  Future<bool> uploadAvatar(String path, String fileName) => _runMutation(
-        action: () => _api.uploadAvatar(path, fileName),
+  Future<bool> uploadAvatar(Uint8List imageBytes, String fileName) => _runMutation(
+        action: () => _api.uploadAvatar(imageBytes, fileName),
         fallbackSuccess: 'Foto profil berhasil diperbarui.',
       );
 
@@ -356,13 +357,15 @@ class EDispenController extends ChangeNotifier {
     isSubmitting = true;
     notifyListeners();
     try {
-      final file = await _api.downloadFile(relativeUrl, fallbackName);
-      if (!kIsWeb && (Platform.isWindows || Platform.isLinux)) {
-        pendingToast = ToastNotification(message: 'Berkas disimpan: ${file.path}');
-      } else {
+      final savedPath = await _api.downloadFile(relativeUrl, fallbackName);
+      if (kIsWeb) {
+        pendingToast = const ToastNotification(message: 'Mengunduh berkas di browser...');
+      } else if (savedPath != null && isWindowsOrLinux) {
+        pendingToast = ToastNotification(message: 'Berkas disimpan: $savedPath');
+      } else if (savedPath != null) {
         await SharePlus.instance.share(
           ShareParams(
-            files: [XFile(file.path)],
+            files: [XFile(savedPath)],
             subject: fallbackName,
           ),
         );

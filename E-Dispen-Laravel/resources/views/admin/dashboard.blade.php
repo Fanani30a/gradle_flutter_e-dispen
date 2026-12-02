@@ -798,6 +798,7 @@
         </span>
         <button type="button" id="refreshOverviewBtn" class="btn btn-outline btn-sm">Segarkan Data</button>
         <a href="/admin/export/csv" class="btn btn-outline btn-sm">Unduh CSV</a>
+        <a href="/mobile-app" class="btn btn-outline btn-sm">Buka Flutter App</a>
         <a href="/" class="btn btn-outline btn-sm">Portal Mobile Web</a>
         <button type="button" id="openLogoutBtn" class="btn btn-outline-red btn-sm">Keluar</button>
       </div>

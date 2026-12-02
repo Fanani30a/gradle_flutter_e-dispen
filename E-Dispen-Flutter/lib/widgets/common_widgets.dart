@@ -1,4 +1,3 @@
-import 'dart:io';
 import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
@@ -7,11 +6,11 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:path_provider/path_provider.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
 import '../models/edispen_models.dart';
 import '../services/edispen_api_client.dart';
+import '../services/platform_helper.dart';
 import '../state/edispen_controller.dart';
 import '../theme/edispen_theme.dart';
 
@@ -2439,25 +2438,26 @@ class ProfileAccountSection extends StatefulWidget {
 }
 
 class _ProfileAccountSectionState extends State<ProfileAccountSection> {
-  Future<File?> _pickImageFile() async {
-    if (!kIsWeb && (Platform.isWindows || Platform.isLinux)) {
+  Future<Uint8List?> _pickImageBytes() async {
+    if (kIsWeb || isWindowsOrLinux) {
       final picked = await FilePicker.pickFile(type: FileType.image);
-      return picked?.path != null ? File(picked!.path!) : null;
+      if (picked == null) return null;
+      return await picked.readAsBytes();
     }
     final picker = ImagePicker();
     final picked = await picker.pickImage(source: ImageSource.gallery, imageQuality: 92);
-    return picked != null ? File(picked.path) : null;
+    return picked != null ? await picked.readAsBytes() : null;
   }
 
   Future<void> _pickAndCropAvatar() async {
-    final file = await _pickImageFile();
-    if (file == null || !mounted) return;
+    final bytes = await _pickImageBytes();
+    if (bytes == null || !mounted) return;
 
-    await _openCropperForFile(file);
+    await _openCropperForBytes(bytes);
   }
 
-  Future<void> _openCropperForFile(File sourceFile) async {
-    final resultFile = await showModalBottomSheet<File>(
+  Future<void> _openCropperForBytes(Uint8List sourceBytes) async {
+    final resultBytes = await showModalBottomSheet<Uint8List>(
       context: context,
       isScrollControlled: true,
       backgroundColor: EDispenColors.surface,
@@ -2465,13 +2465,13 @@ class _ProfileAccountSectionState extends State<ProfileAccountSection> {
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
       builder: (ctx) => _AvatarCropSheet(
-        sourceFile: sourceFile,
-        onRepick: _pickImageFile,
+        sourceBytes: sourceBytes,
+        onRepick: _pickImageBytes,
       ),
     );
 
-    if (resultFile != null && mounted) {
-      await widget.controller.uploadAvatar(resultFile.path, 'avatar_cropped.png');
+    if (resultBytes != null && mounted) {
+      await widget.controller.uploadAvatar(resultBytes, 'avatar_cropped.png');
     }
   }
 
@@ -3286,12 +3286,12 @@ class _SettingsOptionTile extends StatelessWidget {
 
 class _AvatarCropSheet extends StatefulWidget {
   const _AvatarCropSheet({
-    required this.sourceFile,
+    required this.sourceBytes,
     required this.onRepick,
   });
 
-  final File sourceFile;
-  final Future<File?> Function() onRepick;
+  final Uint8List sourceBytes;
+  final Future<Uint8List?> Function() onRepick;
 
   @override
   State<_AvatarCropSheet> createState() => _AvatarCropSheetState();
@@ -3315,7 +3315,7 @@ class _AvatarCropSheetState extends State<_AvatarCropSheet> {
   @override
   void initState() {
     super.initState();
-    _loadFile(widget.sourceFile);
+    _loadBytes(widget.sourceBytes);
   }
 
   @override
@@ -3324,13 +3324,12 @@ class _AvatarCropSheetState extends State<_AvatarCropSheet> {
     super.dispose();
   }
 
-  Future<void> _loadFile(File file) async {
+  Future<void> _loadBytes(Uint8List bytes) async {
     setState(() {
       _loadingImage = true;
       _loadError = null;
     });
     try {
-      final bytes = await file.readAsBytes();
       final codec = await ui.instantiateImageCodec(bytes);
       final frame = await codec.getNextFrame();
       if (!mounted) {
@@ -3417,14 +3416,8 @@ class _AvatarCropSheetState extends State<_AvatarCropSheet> {
         throw StateError('Gagal merender foto');
       }
 
-      final tempDir = await getTemporaryDirectory();
-      final outFile = File(
-        '${tempDir.path}${Platform.pathSeparator}edispen_avatar_${DateTime.now().millisecondsSinceEpoch}.png',
-      );
-      await outFile.writeAsBytes(byteData.buffer.asUint8List(), flush: true);
-
       if (mounted) {
-        Navigator.of(context).pop(outFile);
+        Navigator.of(context).pop(byteData.buffer.asUint8List());
       }
     } catch (_) {
       if (mounted) {
@@ -3583,7 +3576,7 @@ class _AvatarCropSheetState extends State<_AvatarCropSheet> {
                       : () async {
                           final next = await widget.onRepick();
                           if (next != null && mounted) {
-                            await _loadFile(next);
+                            await _loadBytes(next);
                           }
                         },
                   style: OutlinedButton.styleFrom(

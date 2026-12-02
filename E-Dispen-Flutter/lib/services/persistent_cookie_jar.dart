@@ -1,7 +1,8 @@
 import 'dart:convert';
-import 'dart:io';
 
 import 'package:shared_preferences/shared_preferences.dart';
+
+import 'platform_helper.dart';
 
 class _StoredCookie {
   _StoredCookie({
@@ -173,9 +174,7 @@ class PersistentCookieJar {
           expiresAtMs = DateTime.now().millisecondsSinceEpoch + (sec * 1000);
         }
       } else if (lower.startsWith('expires=') && expiresAtMs == null) {
-        try {
-          expiresAtMs = HttpDate.parse(attr.substring(8).trim()).millisecondsSinceEpoch;
-        } catch (_) {}
+        expiresAtMs = parseHttpDateMs(attr.substring(8).trim());
       }
     }
 

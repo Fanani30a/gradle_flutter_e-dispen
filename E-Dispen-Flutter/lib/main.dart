@@ -1,7 +1,5 @@
 import 'dart:async';
-import 'dart:io' show Platform, Process;
 
-import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -12,6 +10,7 @@ import 'screens/login_screen.dart';
 import 'screens/siswa_screen.dart';
 import 'screens/wali_kelas_screen.dart';
 import 'services/edispen_api_client.dart';
+import 'services/platform_helper.dart';
 import 'state/edispen_controller.dart';
 import 'theme/edispen_theme.dart';
 import 'widgets/common_widgets.dart';
@@ -159,15 +158,7 @@ class _DesktopResponsiveShell extends StatelessWidget {
 
   final Widget child;
 
-  void _openExternalUrl(String url) {
-    if (!kIsWeb && Platform.isWindows) {
-      Process.start('cmd', ['/c', 'start', '', url], runInShell: false);
-    } else if (!kIsWeb && Platform.isMacOS) {
-      Process.start('open', [url]);
-    } else if (!kIsWeb && Platform.isLinux) {
-      Process.start('xdg-open', [url]);
-    }
-  }
+  void _openExternalUrl(String url) => openExternalUrl(url);
 
   @override
   Widget build(BuildContext context) {

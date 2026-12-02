@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:file_picker/file_picker.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
@@ -303,6 +305,7 @@ class _SiswaCreateTabState extends State<_SiswaCreateTab> {
   String? _category;
   DateTime _selectedDate = DateTime.now();
   String? _attachmentPath;
+  Uint8List? _attachmentBytes;
   String? _attachmentName;
 
   @override
@@ -329,9 +332,12 @@ class _SiswaCreateTabState extends State<_SiswaCreateTab> {
       type: FileType.custom,
       allowedExtensions: const ['pdf', 'jpg', 'jpeg', 'png'],
     );
-    if (file?.path != null) {
+    if (file != null) {
+      final bytes = await file.readAsBytes();
+      if (!mounted) return;
       setState(() {
-        _attachmentPath = file!.path;
+        _attachmentPath = file.path;
+        _attachmentBytes = bytes;
         _attachmentName = file.name;
       });
     }
@@ -516,7 +522,7 @@ class _SiswaCreateTabState extends State<_SiswaCreateTab> {
                               overflow: TextOverflow.ellipsis,
                             ),
                             Text(
-                              _attachmentPath != null
+                              (_attachmentBytes != null || _attachmentPath != null)
                                   ? 'Berkas siap diunggah'
                                   : 'Surat tugas / keterangan dokter',
                               style: const TextStyle(
@@ -527,10 +533,11 @@ class _SiswaCreateTabState extends State<_SiswaCreateTab> {
                           ],
                         ),
                       ),
-                      if (_attachmentPath != null)
+                      if (_attachmentBytes != null || _attachmentPath != null)
                         IconButton(
                           onPressed: () => setState(() {
                             _attachmentPath = null;
+                            _attachmentBytes = null;
                             _attachmentName = null;
                           }),
                           icon: const Icon(Icons.close_rounded, size: 18),
@@ -566,6 +573,7 @@ class _SiswaCreateTabState extends State<_SiswaCreateTab> {
                               timeRange: _timeRangeCtrl.text,
                               reason: _reasonCtrl.text,
                               attachmentPath: _attachmentPath,
+                              attachmentBytes: _attachmentBytes,
                               attachmentName: _attachmentName,
                             );
                             if (ok && mounted) {
@@ -574,6 +582,7 @@ class _SiswaCreateTabState extends State<_SiswaCreateTab> {
                               setState(() {
                                 _category = null;
                                 _attachmentPath = null;
+                                _attachmentBytes = null;
                                 _attachmentName = null;
                               });
                               widget.onSubmitted();

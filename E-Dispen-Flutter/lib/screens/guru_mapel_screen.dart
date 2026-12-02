@@ -1,10 +1,8 @@
-import 'dart:io' show Platform;
-
-import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:material_ui/material_ui.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 
 import '../models/edispen_models.dart';
+import '../services/platform_helper.dart';
 import '../state/edispen_controller.dart';
 import '../theme/edispen_theme.dart';
 import '../widgets/common_widgets.dart';
@@ -51,10 +49,9 @@ class _GuruMapelScreenState extends State<GuruMapelScreen> {
   }
 
   Future<void> _openCameraScanner() async {
-    final supportsCamera = kIsWeb || Platform.isAndroid || Platform.isIOS || Platform.isMacOS;
-    if (!supportsCamera) {
+    if (!supportsCameraScanner) {
       widget.controller.showToast(
-        'Kamera QR aktif di Android/iOS. Pada Desktop, klik token QR aktif atau masukkan kode manual.',
+        'Kamera QR aktif di Android/iOS. Pada Desktop/Web, klik token QR aktif atau masukkan kode manual.',
       );
       return;
     }

@@ -11,6 +11,13 @@ use Illuminate\Support\Facades\Route;
 Route::get('/', [AppController::class, 'index'])->name('app');
 Route::get('/api/bootstrap', [AppController::class, 'bootstrap'])->name('api.bootstrap');
 
+Route::get('/mobile-app', function () {
+    $index = public_path('mobile-app/index.html');
+    abort_unless(file_exists($index), 404);
+
+    return response()->file($index, ['Content-Type' => 'text/html; charset=utf-8']);
+})->name('mobile.app');
+
 Route::get('/admin', [AdminDashboardController::class, 'index'])->name('admin.dashboard');
 Route::post('/admin/login', [AdminDashboardController::class, 'login'])->name('admin.login');
 Route::post('/admin/logout', [AdminDashboardController::class, 'logout'])->name('admin.logout');

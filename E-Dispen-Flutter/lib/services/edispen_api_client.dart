@@ -1,12 +1,12 @@
-import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
-import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/edispen_models.dart';
 import 'persistent_cookie_jar.dart';
+import 'platform_helper.dart';
 
 class ApiException implements Exception {
   ApiException(this.message, {this.statusCode = 0});
@@ -30,34 +30,38 @@ class EDispenApiClient {
       ),
     );
 
-    _dio.interceptors.add(
-      InterceptorsWrapper(
-        onRequest: (options, handler) async {
-          final cookie = await _cookieJar.cookieHeaderFor(options.uri);
-          if (cookie.isNotEmpty) {
-            options.headers[HttpHeaders.cookieHeader] = cookie;
-          }
-          handler.next(options);
-        },
-        onResponse: (response, handler) async {
-          await _cookieJar.saveFromHeaders(
-            response.requestOptions.uri,
-            response.headers[HttpHeaders.setCookieHeader],
-          );
-          handler.next(response);
-        },
-        onError: (err, handler) async {
-          final res = err.response;
-          if (res != null) {
+    configurePlatformDio(_dio);
+
+    if (!kIsWeb) {
+      _dio.interceptors.add(
+        InterceptorsWrapper(
+          onRequest: (options, handler) async {
+            final cookie = await _cookieJar.cookieHeaderFor(options.uri);
+            if (cookie.isNotEmpty) {
+              options.headers['cookie'] = cookie;
+            }
+            handler.next(options);
+          },
+          onResponse: (response, handler) async {
             await _cookieJar.saveFromHeaders(
-              res.requestOptions.uri,
-              res.headers[HttpHeaders.setCookieHeader],
+              response.requestOptions.uri,
+              response.headers['set-cookie'],
             );
-          }
-          handler.next(err);
-        },
-      ),
-    );
+            handler.next(response);
+          },
+          onError: (err, handler) async {
+            final res = err.response;
+            if (res != null) {
+              await _cookieJar.saveFromHeaders(
+                res.requestOptions.uri,
+                res.headers['set-cookie'],
+              );
+            }
+            handler.next(err);
+          },
+        ),
+      );
+    }
   }
 
   static const String _prefServerUrlKey = 'edispen_server_url';
@@ -69,7 +73,8 @@ class EDispenApiClient {
 
   static String get defaultBaseUrl {
     if (_envBaseUrl.trim().isNotEmpty) return _normalizeUrl(_envBaseUrl);
-    if (!kIsWeb && (Platform.isWindows || Platform.isLinux || Platform.isMacOS)) {
+    if (kIsWeb) return Uri.base.origin;
+    if (isDesktopNative) {
       return localHostUrl;
     }
     return cloudServerUrl;
@@ -135,9 +140,10 @@ class EDispenApiClient {
   }
 
   Future<Map<String, String>> authImageHeaders() async {
+    if (kIsWeb) return const {};
     final cookie = await _cookieJar.cookieHeaderFor(Uri.parse(baseUrl));
     if (cookie.isEmpty) return const {};
-    return {HttpHeaders.cookieHeader: cookie};
+    return {'cookie': cookie};
   }
 
   Future<BootstrapPayload> fetchBootstrap() async {
@@ -226,26 +232,29 @@ class EDispenApiClient {
     String? timeRange,
     required String reason,
     String? attachmentPath,
+    Uint8List? attachmentBytes,
     String? attachmentName,
   }) async {
     MultipartFile? attachmentFile;
-    if (attachmentPath != null && attachmentPath.isNotEmpty) {
-      final file = File(attachmentPath);
-      if (!await file.exists()) {
+    Uint8List? resolvedBytes = attachmentBytes;
+    if (resolvedBytes == null && attachmentPath != null && attachmentPath.isNotEmpty) {
+      resolvedBytes = await readFileBytes(attachmentPath);
+      if (resolvedBytes == null) {
         throw ApiException('Berkas lampiran tidak ditemukan.');
       }
-      final size = await file.length();
-      if (size > _maxAttachmentBytes) {
+    }
+    if (resolvedBytes != null) {
+      if (resolvedBytes.length > _maxAttachmentBytes) {
         throw ApiException('Ukuran lampiran melebihi batas maksimal 5 MB.');
       }
       final resolvedName = (attachmentName != null && attachmentName.isNotEmpty)
           ? attachmentName
-          : file.uri.pathSegments.last;
+          : (attachmentPath?.split(RegExp(r'[/\\]')).last ?? 'lampiran.pdf');
       final ext = resolvedName.split('.').last.toLowerCase();
       if (!{'pdf', 'jpg', 'jpeg', 'png'}.contains(ext)) {
         throw ApiException('Format lampiran harus PDF, JPG, JPEG, atau PNG.');
       }
-      attachmentFile = await MultipartFile.fromFile(file.path, filename: resolvedName);
+      attachmentFile = MultipartFile.fromBytes(resolvedBytes, filename: resolvedName);
     }
 
     return _withCsrfRetry((token) async {
@@ -374,13 +383,11 @@ class EDispenApiClient {
     });
   }
 
-  Future<ApiActionResponse> uploadAvatar(String imagePath, String fileName) async {
-    final file = File(imagePath);
-    if (!await file.exists()) {
-      throw ApiException('File gambar tidak ditemukan.');
+  Future<ApiActionResponse> uploadAvatar(Uint8List imageBytes, String fileName) async {
+    if (imageBytes.isEmpty) {
+      throw ApiException('File gambar kosong atau tidak valid.');
     }
-    final size = await file.length();
-    if (size > _maxAvatarBytes) {
+    if (imageBytes.length > _maxAvatarBytes) {
       throw ApiException('Ukuran foto profil melebihi batas maksimal 2 MB.');
     }
     final ext = fileName.split('.').last.toLowerCase();
@@ -390,7 +397,7 @@ class EDispenApiClient {
 
     return _withCsrfRetry((token) async {
       final form = FormData.fromMap({
-        'avatar': await MultipartFile.fromFile(file.path, filename: fileName),
+        'avatar': MultipartFile.fromBytes(imageBytes, filename: fileName),
       });
       final response = await _dio.post<dynamic>(
         '/api/profile/avatar',
@@ -430,10 +437,15 @@ class EDispenApiClient {
     });
   }
 
-  Future<File> downloadFile(String relativeUrl, String fallbackName) async {
+  Future<String?> downloadFile(String relativeUrl, String fallbackName) async {
     final target = resolveUrl(relativeUrl);
     if (target == null) {
       throw ApiException('Tautan unduhan tidak tersedia.');
+    }
+
+    if (kIsWeb) {
+      openExternalUrl(target);
+      return null;
     }
 
     try {
@@ -453,14 +465,7 @@ class EDispenApiClient {
       final rawName = _parseContentDisposition(dispHeader) ?? fallbackName;
       final safeName = rawName.replaceAll(RegExp(r'[^A-Za-z0-9._-]'), '_');
 
-      final tempDir = await getTemporaryDirectory();
-      final exportsDir = Directory('${tempDir.path}/exports');
-      if (!await exportsDir.exists()) {
-        await exportsDir.create(recursive: true);
-      }
-      final outFile = File('${exportsDir.path}/$safeName');
-      await outFile.writeAsBytes(bytes, flush: true);
-      return outFile;
+      return await saveExportBytes(Uint8List.fromList(bytes), safeName);
     } on DioException catch (e) {
       throw _mapDioException(e);
     }
