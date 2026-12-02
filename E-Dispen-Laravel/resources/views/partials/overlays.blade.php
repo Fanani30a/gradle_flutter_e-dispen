@@ -40,6 +40,10 @@
         <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="2"></rect><path d="M9 8h6M9 12h6M9 16h4"></path></svg>
         <span>Panduan Penggunaan</span>
       </button>
+      <a href="/admin" class="quick-menu-item" style="text-decoration:none;">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7 4v5c0 4.5-3 8.3-7 9-4-.7-7-4.5-7-9V7l7-4z"></path><path d="M9.5 12.5l1.8 1.8 3.5-3.8"></path></svg>
+        <span>Dashboard Admin Web</span>
+      </a>
     </nav>
 
     <section id="quickMenuGuidePage" class="quick-menu-guide" aria-labelledby="quickMenuGuideTitle" hidden>

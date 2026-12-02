@@ -10,6 +10,7 @@ use App\Models\User;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 
 class EDispenDataService
 {
@@ -215,7 +216,7 @@ class EDispenDataService
             'qrToken' => $item->qr_token,
             'qrIssuedAt' => $item->qr_issued_at ? self::formatDateTime($item->qr_issued_at) : null,
             'deciderName' => $decider?->name,
-            'deciderLabel' => $decider ? "{$decider->name} (Guru Piket)" : null,
+            'deciderLabel' => $decider ? "{$decider->name} ({$decider->roleLabel()})" : null,
             'decidedAt' => $item->decided_at ? self::formatDateTime($item->decided_at) : null,
             'rejectReason' => $item->reject_reason,
             'decisionNote' => $item->decision_note,
@@ -286,6 +287,7 @@ class EDispenDataService
             User::ROLE_GURU_PIKET => $this->buildPiketDashboard($user),
             User::ROLE_GURU_MAPEL => $this->buildGuruMapelDashboard($user),
             User::ROLE_WALI_KELAS => $this->buildWaliDashboard($user),
+            User::ROLE_ADMIN => $this->buildAdminOverviewPayload(),
             default => [],
         };
     }
@@ -390,7 +392,7 @@ class EDispenDataService
                     'subjectName' => $scan->subject_name,
                     'notes' => $scan->notes,
                     'scannedAt' => self::formatDateTime($scan->scanned_at),
-                    'deciderLabel' => $disp?->decider ? "{$disp->decider->name} (Guru Piket)" : 'Guru Piket',
+                    'deciderLabel' => $disp?->decider ? "{$disp->decider->name} ({$disp->decider->roleLabel()})" : 'Guru Piket',
                     'status' => 'scanned',
                     'statusLabel' => 'Sudah Dipindai',
                     'scannedByViewer' => true,
@@ -525,6 +527,243 @@ class EDispenDataService
             'label' => self::formatMonthLabel($key),
             'heading' => self::formatMonthHeading($key),
         ])->all();
+    }
+
+    public function buildAdminOverviewPayload(): array
+    {
+        $allItems = Dispensation::query()
+            ->with(['student', 'schoolClass', 'decider', 'scans.teacher'])
+            ->orderByRaw("CASE WHEN status = 'pending' THEN 0 ELSE 1 END")
+            ->orderByDesc('dispensation_date')
+            ->orderByDesc('id')
+            ->get();
+
+        $activeItems = $allItems->where('status', '!=', Dispensation::STATUS_CANCELLED)->values();
+        $pendingCount = $allItems->where('status', Dispensation::STATUS_PENDING)->count();
+        $approvedCount = $allItems->where('status', Dispensation::STATUS_APPROVED)->count();
+        $rejectedCount = $allItems->where('status', Dispensation::STATUS_REJECTED)->count();
+        $cancelledCount = $allItems->where('status', Dispensation::STATUS_CANCELLED)->count();
+        $scannedCount = $allItems
+            ->where('status', Dispensation::STATUS_APPROVED)
+            ->filter(fn (Dispensation $d): bool => $d->scans->isNotEmpty())
+            ->count();
+
+        $users = User::query()
+            ->with(['schoolClass', 'homeroomClass'])
+            ->orderByRaw("CASE role WHEN 'admin' THEN 0 WHEN 'guru_piket' THEN 1 WHEN 'guru_mapel' THEN 2 WHEN 'wali_kelas' THEN 3 ELSE 4 END")
+            ->orderBy('name')
+            ->get();
+
+        $classes = SchoolClass::query()
+            ->withCount(['students', 'dispensations'])
+            ->orderBy('name')
+            ->get()
+            ->map(fn (SchoolClass $class): array => [
+                'id' => $class->id,
+                'name' => $class->name,
+                'grade' => $class->grade,
+                'major' => $class->major,
+                'studentCount' => $class->students_count,
+                'dispensationCount' => $class->dispensations_count,
+                'pendingCount' => $allItems->where('school_class_id', $class->id)->where('status', Dispensation::STATUS_PENDING)->count(),
+                'approvedCount' => $allItems->where('school_class_id', $class->id)->where('status', Dispensation::STATUS_APPROVED)->count(),
+            ])
+            ->values();
+
+        $categoryBreakdown = collect(Dispensation::CATEGORIES)
+            ->map(fn (string $label, string $key): array => [
+                'key' => $key,
+                'label' => $label,
+                'count' => $activeItems->where('category', $key)->count(),
+            ])
+            ->values();
+
+        $recentScans = DispensationScan::query()
+            ->with(['dispensation.student', 'dispensation.schoolClass', 'teacher'])
+            ->latest('scanned_at')
+            ->limit(25)
+            ->get()
+            ->map(fn (DispensationScan $scan): array => [
+                'id' => $scan->id,
+                'dispensationId' => $scan->dispensation_id,
+                'qrToken' => $scan->dispensation?->qr_token ?? '-',
+                'studentName' => $scan->dispensation?->student?->name ?? 'Siswa',
+                'studentIdentity' => $scan->dispensation?->student?->identity_number ?? '-',
+                'className' => $scan->dispensation?->schoolClass?->name ?? '-',
+                'teacherName' => $scan->teacher?->name ?? 'Guru Mapel',
+                'subjectName' => $scan->subject_name ?: ($scan->teacher?->subject_name ?? '-'),
+                'notes' => $scan->notes,
+                'scannedAt' => self::formatDateTime($scan->scanned_at),
+            ])
+            ->values();
+
+        $dbDriver = (string) config('database.default');
+        $dbLabel = $dbDriver === 'pgsql'
+            ? 'PostgreSQL Cloud (' . (config('database.connections.pgsql.host') ?: 'Remote URL') . ')'
+            : 'SQLite Lokal (' . basename((string) config('database.connections.sqlite.database')) . ')';
+
+        return [
+            'generatedAt' => now()->format('d M Y, H:i:s') . ' WIB',
+            'database' => [
+                'connection' => $dbDriver,
+                'label' => $dbLabel,
+            ],
+            'stats' => [
+                'total' => $activeItems->count(),
+                'pending' => $pendingCount,
+                'approved' => $approvedCount,
+                'rejected' => $rejectedCount,
+                'cancelled' => $cancelledCount,
+                'scanned' => $scannedCount,
+                'unscannedApproved' => max(0, $approvedCount - $scannedCount),
+                'totalUsers' => $users->count(),
+                'siswaCount' => $users->where('role', User::ROLE_SISWA)->count(),
+                'guruMapelCount' => $users->where('role', User::ROLE_GURU_MAPEL)->count(),
+                'guruPiketCount' => $users->where('role', User::ROLE_GURU_PIKET)->count(),
+                'waliKelasCount' => $users->where('role', User::ROLE_WALI_KELAS)->count(),
+                'adminCount' => $users->where('role', User::ROLE_ADMIN)->count(),
+                'classCount' => $classes->count(),
+                'scanTotal' => DispensationScan::query()->count(),
+            ],
+            'classes' => $classes,
+            'categoryBreakdown' => $categoryBreakdown,
+            'dispensations' => $allItems->map(fn (Dispensation $d): array => $this->serializeDispensation($d))->values(),
+            'recentScans' => $recentScans,
+            'users' => $users->map(fn (User $u): array => $this->serializeUser($u))->values(),
+        ];
+    }
+
+    public function approveDispensation(
+        Dispensation $dispensation,
+        User $actor,
+        ?string $timeRange = null,
+        ?string $decisionNote = null,
+    ): Dispensation {
+        $dispensation->loadMissing(['student', 'schoolClass']);
+        $actorTitle = $actor->role === User::ROLE_ADMIN ? 'Admin Sekolah' : 'Guru Piket';
+
+        return DB::transaction(function () use ($dispensation, $actor, $actorTitle, $timeRange, $decisionNote): Dispensation {
+            $qrToken = Dispensation::generateUniqueQrToken();
+            $note = trim((string) ($decisionNote ?? ''))
+                ?: "Izin dispensasi disetujui {$actorTitle} dan QR Code siap dipindai Guru Mapel.";
+
+            $dispensation->update([
+                'status' => Dispensation::STATUS_APPROVED,
+                'time_range' => trim((string) ($timeRange ?? '')) ?: $dispensation->time_range,
+                'qr_token' => $qrToken,
+                'qr_issued_at' => now(),
+                'decided_by' => $actor->id,
+                'decided_at' => now(),
+                'reject_reason' => null,
+                'decision_note' => $note,
+            ]);
+
+            $studentName = $dispensation->student?->name ?? 'Siswa';
+            $className = $dispensation->schoolClass?->name ?? '-';
+
+            $this->notifyUsers(
+                [$dispensation->student_id],
+                $dispensation->id,
+                'QR Code Dispen Aktif',
+                "Pengajuan \"{$dispensation->title}\" disetujui {$actor->name}. Kode QR: {$qrToken}.",
+                'approved'
+            );
+
+            $this->notifyUsers(
+                $this->findHomeroomTeacherIds($dispensation->school_class_id),
+                $dispensation->id,
+                "Dispensasi {$className} Disetujui",
+                "{$studentName} disetujui {$actorTitle} ({$qrToken}).",
+                'approved'
+            );
+
+            $mapelIds = User::where('role', User::ROLE_GURU_MAPEL)->pluck('id');
+            $this->notifyUsers(
+                $mapelIds,
+                $dispensation->id,
+                "Izin Siswa ACC {$actorTitle}",
+                "{$studentName} ({$className}) siap dipindai QR: {$qrToken}.",
+                'approved'
+            );
+
+            return $dispensation->fresh();
+        });
+    }
+
+    public function rejectDispensation(Dispensation $dispensation, User $actor, string $reason): Dispensation
+    {
+        $dispensation->loadMissing(['student', 'schoolClass']);
+        $actorTitle = $actor->role === User::ROLE_ADMIN ? 'Admin Sekolah' : 'Guru Piket';
+        $cleanReason = trim($reason);
+
+        return DB::transaction(function () use ($dispensation, $actor, $actorTitle, $cleanReason): Dispensation {
+            $dispensation->update([
+                'status' => Dispensation::STATUS_REJECTED,
+                'decided_by' => $actor->id,
+                'decided_at' => now(),
+                'reject_reason' => $cleanReason,
+                'decision_note' => "Ditolak {$actorTitle}: {$cleanReason}",
+            ]);
+
+            $studentName = $dispensation->student?->name ?? 'Siswa';
+            $className = $dispensation->schoolClass?->name ?? '-';
+
+            $this->notifyUsers(
+                [$dispensation->student_id],
+                $dispensation->id,
+                "Pengajuan Ditolak {$actorTitle}",
+                "Pengajuan \"{$dispensation->title}\" ditolak: {$cleanReason}",
+                'rejected'
+            );
+
+            $this->notifyUsers(
+                $this->findHomeroomTeacherIds($dispensation->school_class_id),
+                $dispensation->id,
+                "Dispensasi {$className} Ditolak",
+                "Pengajuan {$studentName} ditolak {$actorTitle}: {$cleanReason}",
+                'rejected'
+            );
+
+            return $dispensation->fresh();
+        });
+    }
+
+    public function findHomeroomTeacherIds(int $schoolClassId): array
+    {
+        $classTeacherId = SchoolClass::where('id', $schoolClassId)->value('homeroom_teacher_id');
+
+        return User::query()
+            ->where('role', User::ROLE_WALI_KELAS)
+            ->where(function ($query) use ($schoolClassId, $classTeacherId): void {
+                $query->where('school_class_id', $schoolClassId);
+                if ($classTeacherId) {
+                    $query->orWhere('id', $classTeacherId);
+                }
+            })
+            ->pluck('id')
+            ->all();
+    }
+
+    public function notifyUsers(iterable $userIds, int $dispensationId, string $title, string $body, string $type): void
+    {
+        $now = now();
+        $rows = [];
+        foreach (collect($userIds)->unique()->filter() as $uid) {
+            $rows[] = [
+                'user_id' => $uid,
+                'dispensation_id' => $dispensationId,
+                'title' => $title,
+                'body' => $body,
+                'type' => $type,
+                'is_read' => false,
+                'created_at' => $now,
+                'updated_at' => $now,
+            ];
+        }
+
+        if ($rows !== []) {
+            AppNotification::insert($rows);
+        }
     }
 
     private function formatBytes(?int $bytes): string

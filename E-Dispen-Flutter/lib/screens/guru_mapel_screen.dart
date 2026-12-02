@@ -1,3 +1,6 @@
+import 'dart:io' show Platform;
+
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:material_ui/material_ui.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 
@@ -48,6 +51,14 @@ class _GuruMapelScreenState extends State<GuruMapelScreen> {
   }
 
   Future<void> _openCameraScanner() async {
+    final supportsCamera = kIsWeb || Platform.isAndroid || Platform.isIOS || Platform.isMacOS;
+    if (!supportsCamera) {
+      widget.controller.showToast(
+        'Kamera QR aktif di Android/iOS. Pada Desktop, klik token QR aktif atau masukkan kode manual.',
+      );
+      return;
+    }
+
     final scanned = await showModalBottomSheet<String>(
       context: context,
       isScrollControlled: true,

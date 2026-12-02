@@ -1,3 +1,5 @@
+import 'dart:io' show Platform;
+
 import 'package:flutter/foundation.dart';
 import 'package:share_plus/share_plus.dart';
 
@@ -33,6 +35,24 @@ class EDispenController extends ChangeNotifier {
   ToastNotification? pendingToast;
 
   String? resolveMediaUrl(String? pathOrUrl) => _api.resolveUrl(pathOrUrl);
+  String get currentServerUrl => EDispenApiClient.baseUrl;
+  String get defaultServerUrl => EDispenApiClient.defaultBaseUrl;
+
+  Future<void> changeServerUrl(String url) async {
+    await _api.setBaseUrl(url);
+    bootstrap = null;
+    scannedDispensation = null;
+    imageHeaders = const {};
+    await initialize();
+  }
+
+  Future<void> resetServerUrl() async {
+    await _api.resetBaseUrl();
+    bootstrap = null;
+    scannedDispensation = null;
+    imageHeaders = const {};
+    await initialize();
+  }
 
   void consumeToast() {
     pendingToast = null;
@@ -63,6 +83,7 @@ class EDispenController extends ChangeNotifier {
     notifyListeners();
 
     try {
+      await _api.loadSavedBaseUrl();
       final payload = await _api.fetchBootstrap();
       imageHeaders = await _api.authImageHeaders();
       bootstrap = payload;
@@ -336,12 +357,16 @@ class EDispenController extends ChangeNotifier {
     notifyListeners();
     try {
       final file = await _api.downloadFile(relativeUrl, fallbackName);
-      await SharePlus.instance.share(
-        ShareParams(
-          files: [XFile(file.path)],
-          subject: fallbackName,
-        ),
-      );
+      if (!kIsWeb && (Platform.isWindows || Platform.isLinux)) {
+        pendingToast = ToastNotification(message: 'Berkas disimpan: ${file.path}');
+      } else {
+        await SharePlus.instance.share(
+          ShareParams(
+            files: [XFile(file.path)],
+            subject: fallbackName,
+          ),
+        );
+      }
     } catch (e) {
       pendingToast = ToastNotification(message: e.toString(), isError: true);
     } finally {

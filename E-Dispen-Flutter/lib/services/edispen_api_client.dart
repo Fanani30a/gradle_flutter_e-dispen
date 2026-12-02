@@ -1,7 +1,9 @@
 import 'dart:io';
 
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:path_provider/path_provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/edispen_models.dart';
 import 'persistent_cookie_jar.dart';
@@ -58,10 +60,64 @@ class EDispenApiClient {
     );
   }
 
-  static const String baseUrl = String.fromEnvironment(
-    'API_BASE_URL',
-    defaultValue: 'http://10.0.2.2:8001',
-  );
+  static const String _prefServerUrlKey = 'edispen_server_url';
+  static const String cloudServerUrl = 'https://e-dispen.vercel.app';
+  static const String localWifiExampleUrl = 'http://192.168.1.245:8001';
+  static const String localHostUrl = 'http://127.0.0.1:8001';
+  static const String _envBaseUrl = String.fromEnvironment('API_BASE_URL');
+  static String? _savedBaseUrl;
+
+  static String get defaultBaseUrl {
+    if (_envBaseUrl.trim().isNotEmpty) return _normalizeUrl(_envBaseUrl);
+    if (!kIsWeb && (Platform.isWindows || Platform.isLinux || Platform.isMacOS)) {
+      return localHostUrl;
+    }
+    return cloudServerUrl;
+  }
+
+  static String get baseUrl => _savedBaseUrl ?? defaultBaseUrl;
+
+  static String _normalizeUrl(String raw) {
+    var v = raw.trim();
+    if (v.isEmpty) return '';
+    if (!v.startsWith('http://') && !v.startsWith('https://')) {
+      v = 'http://$v';
+    }
+    return v.replaceFirst(RegExp(r'/+$'), '');
+  }
+
+  Future<void> loadSavedBaseUrl() async {
+    final prefs = await SharedPreferences.getInstance();
+    final saved = prefs.getString(_prefServerUrlKey);
+    if (saved != null && saved.trim().isNotEmpty) {
+      _savedBaseUrl = _normalizeUrl(saved);
+    } else {
+      _savedBaseUrl = null;
+    }
+    _dio.options.baseUrl = baseUrl;
+  }
+
+  Future<void> setBaseUrl(String rawUrl) async {
+    final normalized = _normalizeUrl(rawUrl);
+    final prefs = await SharedPreferences.getInstance();
+    if (normalized.isEmpty) {
+      await prefs.remove(_prefServerUrlKey);
+      _savedBaseUrl = null;
+    } else {
+      await prefs.setString(_prefServerUrlKey, normalized);
+      _savedBaseUrl = normalized;
+    }
+    _dio.options.baseUrl = baseUrl;
+    _csrfToken = null;
+  }
+
+  Future<void> resetBaseUrl() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove(_prefServerUrlKey);
+    _savedBaseUrl = null;
+    _dio.options.baseUrl = baseUrl;
+    _csrfToken = null;
+  }
   static const int _maxAvatarBytes = 2 * 1024 * 1024;
   static const int _maxAttachmentBytes = 5 * 1024 * 1024;
 

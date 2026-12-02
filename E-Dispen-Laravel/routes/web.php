@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\AdminDashboardController;
 use App\Http\Controllers\AppController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\DispensationController;
@@ -9,6 +10,10 @@ use Illuminate\Support\Facades\Route;
 
 Route::get('/', [AppController::class, 'index'])->name('app');
 Route::get('/api/bootstrap', [AppController::class, 'bootstrap'])->name('api.bootstrap');
+
+Route::get('/admin', [AdminDashboardController::class, 'index'])->name('admin.dashboard');
+Route::post('/admin/login', [AdminDashboardController::class, 'login'])->name('admin.login');
+Route::post('/admin/logout', [AdminDashboardController::class, 'logout'])->name('admin.logout');
 
 Route::post('/login', [AuthController::class, 'login'])->name('auth.login');
 Route::post('/register', [AuthController::class, 'register'])->name('auth.register');
@@ -43,4 +48,10 @@ Route::middleware('auth')->group(function (): void {
     // Unduh Bukti & Lampiran
     Route::get('/dispensations/{dispensation}/receipt', [DispensationController::class, 'downloadReceipt'])->name('dispensations.receipt');
     Route::get('/dispensations/{dispensation}/attachment', [DispensationController::class, 'downloadAttachment'])->name('dispensations.attachment');
+
+    // Admin Dashboard Web API (terhubung langsung ke data Mobile & Desktop)
+    Route::get('/admin/api/overview', [AdminDashboardController::class, 'overview'])->name('admin.api.overview');
+    Route::post('/admin/api/dispensations/{dispensation}/approve', [AdminDashboardController::class, 'approve'])->name('admin.api.approve');
+    Route::post('/admin/api/dispensations/{dispensation}/reject', [AdminDashboardController::class, 'reject'])->name('admin.api.reject');
+    Route::get('/admin/export/csv', [AdminDashboardController::class, 'exportCsv'])->name('admin.export.csv');
 });

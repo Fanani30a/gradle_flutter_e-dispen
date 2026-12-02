@@ -1,5 +1,7 @@
 import 'dart:async';
+import 'dart:io' show Platform, Process;
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -9,6 +11,7 @@ import 'screens/guru_piket_screen.dart';
 import 'screens/login_screen.dart';
 import 'screens/siswa_screen.dart';
 import 'screens/wali_kelas_screen.dart';
+import 'services/edispen_api_client.dart';
 import 'state/edispen_controller.dart';
 import 'theme/edispen_theme.dart';
 import 'widgets/common_widgets.dart';
@@ -91,7 +94,7 @@ class _EDispenAppState extends State<EDispenApp> {
             activeScreen = _ConnectionErrorScreen(
               key: const ValueKey('error'),
               message: _controller.initialLoadError ?? 'Koneksi bermasalah.',
-              onRetry: _controller.initialize,
+              controller: _controller,
             );
           } else if (bootstrap == null || !bootstrap.authenticated || user == null) {
             activeScreen = _AppShellWithStatusBar(
@@ -137,14 +140,234 @@ class _EDispenAppState extends State<EDispenApp> {
             );
           }
 
-          return AnimatedSwitcher(
-            duration: const Duration(milliseconds: 360),
-            switchInCurve: Curves.easeOut,
-            switchOutCurve: Curves.easeIn,
-            child: activeScreen,
+          return _DesktopResponsiveShell(
+            child: AnimatedSwitcher(
+              duration: const Duration(milliseconds: 360),
+              switchInCurve: Curves.easeOut,
+              switchOutCurve: Curves.easeIn,
+              child: activeScreen,
+            ),
           );
         },
       ),
+    );
+  }
+}
+
+class _DesktopResponsiveShell extends StatelessWidget {
+  const _DesktopResponsiveShell({required this.child});
+
+  final Widget child;
+
+  void _openExternalUrl(String url) {
+    if (!kIsWeb && Platform.isWindows) {
+      Process.start('cmd', ['/c', 'start', '', url], runInShell: false);
+    } else if (!kIsWeb && Platform.isMacOS) {
+      Process.start('open', [url]);
+    } else if (!kIsWeb && Platform.isLinux) {
+      Process.start('xdg-open', [url]);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        if (constraints.maxWidth < 620) {
+          return child;
+        }
+
+        final showSidebar = constraints.maxWidth >= 900;
+        final serverUrl = EDispenApiClient.baseUrl;
+        final adminUrl = '$serverUrl/admin';
+        final maxFrameHeight = (constraints.maxHeight - 36).clamp(540.0, 860.0);
+
+        return Material(
+          color: Colors.transparent,
+          child: Container(
+            width: double.infinity,
+            height: double.infinity,
+            decoration: const BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [Color(0xFFF1F5F9), Color(0xFFFFF5F5)],
+              ),
+            ),
+            child: Center(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 18),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
+                    if (showSidebar) ...[
+                      SizedBox(
+                        width: 310,
+                        child: Container(
+                          padding: const EdgeInsets.all(22),
+                          decoration: BoxDecoration(
+                            color: EDispenColors.surface,
+                            borderRadius: BorderRadius.circular(24),
+                            border: Border.all(color: EDispenColors.borderSubtle),
+                            boxShadow: [
+                              BoxShadow(
+                                color: const Color(0xFF0F172A).withValues(alpha: 0.06),
+                                blurRadius: 28,
+                                offset: const Offset(0, 12),
+                              ),
+                            ],
+                          ),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  const EDispenLogoEmblem(width: 48, height: 28),
+                                  const SizedBox(width: 10),
+                                  const Text.rich(
+                                    TextSpan(
+                                      text: 'E-',
+                                      style: TextStyle(
+                                        fontSize: 20,
+                                        fontWeight: FontWeight.w800,
+                                        color: EDispenColors.textDark,
+                                      ),
+                                      children: [
+                                        TextSpan(
+                                          text: 'DISPEN',
+                                          style: TextStyle(color: EDispenColors.crimson),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 12),
+                              Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                                decoration: BoxDecoration(
+                                  color: EDispenColors.roseTint,
+                                  borderRadius: BorderRadius.circular(999),
+                                ),
+                                child: const Text(
+                                  'DESKTOP MODE · TERHUBUNG LIVE',
+                                  style: TextStyle(
+                                    fontSize: 10.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: EDispenColors.crimson,
+                                    letterSpacing: 0.5,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(height: 12),
+                              const Text(
+                                'Aplikasi dispensasi siswa SMK Telkom untuk versi Desktop & Mobile, tersinkron langsung dengan Website Admin Dashboard.',
+                                style: TextStyle(
+                                  fontSize: 12.5,
+                                  height: 1.5,
+                                  color: EDispenColors.textMuted,
+                                ),
+                              ),
+                              const SizedBox(height: 16),
+                              Container(
+                                width: double.infinity,
+                                padding: const EdgeInsets.all(12),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFFF8FAFC),
+                                  borderRadius: BorderRadius.circular(14),
+                                  border: Border.all(color: EDispenColors.borderSubtle),
+                                ),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    const Text(
+                                      'Server Aktif',
+                                      style: TextStyle(
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.w700,
+                                        color: EDispenColors.textMuted,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 4),
+                                    Text(
+                                      serverUrl,
+                                      style: const TextStyle(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w600,
+                                        color: EDispenColors.textDark,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(height: 16),
+                              SizedBox(
+                                width: double.infinity,
+                                height: 42,
+                                child: FilledButton.icon(
+                                  onPressed: () => _openExternalUrl(adminUrl),
+                                  style: FilledButton.styleFrom(
+                                    backgroundColor: EDispenColors.crimson,
+                                    shape: const StadiumBorder(),
+                                  ),
+                                  icon: const Icon(Icons.admin_panel_settings_outlined, size: 18),
+                                  label: const Text(
+                                    'Buka Admin Dashboard',
+                                    style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(height: 8),
+                              SizedBox(
+                                width: double.infinity,
+                                height: 40,
+                                child: OutlinedButton.icon(
+                                  onPressed: () => _openExternalUrl(serverUrl),
+                                  style: OutlinedButton.styleFrom(
+                                    foregroundColor: EDispenColors.crimson,
+                                    side: const BorderSide(color: EDispenColors.roseBorder),
+                                    shape: const StadiumBorder(),
+                                  ),
+                                  icon: const Icon(Icons.public_rounded, size: 17),
+                                  label: const Text(
+                                    'Buka Portal Web',
+                                    style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 24),
+                    ],
+                    Container(
+                      width: 430,
+                      height: maxFrameHeight,
+                      decoration: BoxDecoration(
+                        color: EDispenColors.background,
+                        borderRadius: BorderRadius.circular(28),
+                        border: Border.all(color: EDispenColors.borderSubtle, width: 1.5),
+                        boxShadow: [
+                          BoxShadow(
+                            color: const Color(0xFF0F172A).withValues(alpha: 0.14),
+                            blurRadius: 36,
+                            offset: const Offset(0, 16),
+                          ),
+                        ],
+                      ),
+                      clipBehavior: Clip.antiAlias,
+                      child: child,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+      },
     );
   }
 }
@@ -276,11 +499,11 @@ class _SplashScreenState extends State<_SplashScreen> with SingleTickerProviderS
                   _SplashDotsPulse(animation: _dotsCtrl),
                   const SizedBox(height: 18),
                   const Text(
-                    'MOBILE APP',
+                    'MOBILE & DESKTOP APP',
                     style: TextStyle(
                       fontSize: 11,
                       fontWeight: FontWeight.w600,
-                      letterSpacing: 2.6,
+                      letterSpacing: 2.2,
                       color: EDispenColors.textMuted,
                     ),
                   ),
@@ -343,10 +566,14 @@ class _SplashDotsPulse extends StatelessWidget {
 }
 
 class _ConnectionErrorScreen extends StatelessWidget {
-  const _ConnectionErrorScreen({super.key, required this.message, required this.onRetry});
+  const _ConnectionErrorScreen({
+    super.key,
+    required this.message,
+    required this.controller,
+  });
 
   final String message;
-  final VoidCallback onRetry;
+  final EDispenController controller;
 
   @override
   Widget build(BuildContext context) {
@@ -378,13 +605,32 @@ class _ConnectionErrorScreen extends StatelessWidget {
                   textAlign: TextAlign.center,
                   style: const TextStyle(fontSize: 13, color: EDispenColors.textMuted),
                 ),
-                const SizedBox(height: 16),
-                FilledButton(
-                  onPressed: onRetry,
-                  style: FilledButton.styleFrom(backgroundColor: EDispenColors.crimson),
-                  child: const Text(
-                    'Coba Hubungkan Lagi',
-                    style: TextStyle(fontWeight: FontWeight.w700),
+                const SizedBox(height: 18),
+                SizedBox(
+                  width: double.infinity,
+                  child: FilledButton(
+                    onPressed: controller.initialize,
+                    style: FilledButton.styleFrom(backgroundColor: EDispenColors.crimson),
+                    child: const Text(
+                      'Coba Hubungkan Lagi',
+                      style: TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                SizedBox(
+                  width: double.infinity,
+                  child: OutlinedButton.icon(
+                    onPressed: () => showServerConfigDialog(context, controller: controller),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: EDispenColors.crimson,
+                      side: const BorderSide(color: EDispenColors.roseBorder),
+                    ),
+                    icon: const Icon(Icons.dns_outlined, size: 17),
+                    label: const Text(
+                      'Ganti Alamat Server (Wi-Fi / Vercel)',
+                      style: TextStyle(fontWeight: FontWeight.w600),
+                    ),
                   ),
                 ),
               ],

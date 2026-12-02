@@ -82,6 +82,21 @@ class DatabaseSeeder extends Seeder
 
         $classes['XI PPLG 4']->update(['homeroom_teacher_id' => $waliKelas->id]);
 
+        User::updateOrCreate(
+            ['email' => 'admin@sekolah.sch.id'],
+            [
+                'name' => 'Admin E-DISPEN Sekolah',
+                'username' => 'admin.edispen',
+                'role' => User::ROLE_ADMIN,
+                'identity_number' => '198001012010011001',
+                'gender' => 'L',
+                'subject_name' => 'Administrator Sistem',
+                'first_login_at' => $firstLogin,
+                'last_login_at' => $lastLogin,
+                'password' => $defaultPassword,
+            ]
+        );
+
         // Daftar Resmi Peserta Didik Kelas XI PPLG 4 SMK Telkom Purwokerto (TA 2026/2027) — 29 Siswa (20 L, 9 P)
         $rosterXiPplg4 = [
             ['nis' => '541251004', 'name' => 'ACHMAD FANANI', 'gender' => 'L', 'email' => 'siswa@sekolah.sch.id'],

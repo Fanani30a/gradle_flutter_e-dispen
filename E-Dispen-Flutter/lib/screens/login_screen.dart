@@ -257,6 +257,15 @@ class _LoginScreenState extends State<LoginScreen> {
             style: TextStyle(fontSize: 11.5, color: EDispenColors.textMuted),
           ),
         ),
+        TextButton.icon(
+          onPressed: () => showServerConfigDialog(context, controller: ctrl),
+          icon: const Icon(Icons.dns_outlined, size: 14, color: EDispenColors.textMuted),
+          label: Text(
+            'Server: ${ctrl.currentServerUrl} · Ubah',
+            style: const TextStyle(fontSize: 11, color: EDispenColors.textMuted),
+            overflow: TextOverflow.ellipsis,
+          ),
+        ),
       ],
     );
   }

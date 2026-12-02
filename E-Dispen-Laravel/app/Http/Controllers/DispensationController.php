@@ -84,7 +84,7 @@ class DispensationController extends Controller
 
             // Beri tahu seluruh Guru Piket (pemutus utama)
             $piketIds = User::where('role', User::ROLE_GURU_PIKET)->pluck('id');
-            $this->notifyUsers(
+            $this->dataService->notifyUsers(
                 $piketIds,
                 $dispensation->id,
                 'Pengajuan Dispensasi Baru',
@@ -93,8 +93,8 @@ class DispensationController extends Controller
             );
 
             // Beri tahu Wali Kelas yang membina kelas siswa tersebut (pemantau)
-            $waliIds = $this->findHomeroomTeacherIds($classId);
-            $this->notifyUsers(
+            $waliIds = $this->dataService->findHomeroomTeacherIds($classId);
+            $this->dataService->notifyUsers(
                 $waliIds,
                 $dispensation->id,
                 "Pantauan Kelas {$className}",
@@ -151,61 +151,16 @@ class DispensationController extends Controller
             'decision_note' => ['nullable', 'string', 'max:250'],
         ]);
 
-        $dispensation->loadMissing(['student', 'schoolClass']);
-
-        $updated = DB::transaction(function () use ($dispensation, $user, $validated): Dispensation {
-            $qrToken = Dispensation::generateUniqueQrToken();
-            $note = trim((string) ($validated['decision_note'] ?? ''))
-                ?: 'Izin dispensasi disetujui Guru Piket dan QR Code siap dipindai Guru Mapel.';
-
-            $dispensation->update([
-                'status' => Dispensation::STATUS_APPROVED,
-                'time_range' => trim((string) ($validated['time_range'] ?? '')) ?: $dispensation->time_range,
-                'qr_token' => $qrToken,
-                'qr_issued_at' => now(),
-                'decided_by' => $user->id,
-                'decided_at' => now(),
-                'reject_reason' => null,
-                'decision_note' => $note,
-            ]);
-
-            $studentName = $dispensation->student?->name ?? 'Siswa';
-            $className = $dispensation->schoolClass?->name ?? '-';
-
-            // Notifikasi untuk Siswa
-            $this->notifyUsers(
-                [$dispensation->student_id],
-                $dispensation->id,
-                'QR Code Dispen Aktif',
-                "Pengajuan \"{$dispensation->title}\" disetujui {$user->name}. Kode QR: {$qrToken}.",
-                'approved'
-            );
-
-            // Notifikasi untuk Wali Kelas pemantau
-            $this->notifyUsers(
-                $this->findHomeroomTeacherIds($dispensation->school_class_id),
-                $dispensation->id,
-                "Dispensasi {$className} Disetujui",
-                "{$studentName} disetujui Guru Piket ({$qrToken}).",
-                'approved'
-            );
-
-            // Notifikasi untuk Guru Mapel agar siap memindai QR di kelas
-            $mapelIds = User::where('role', User::ROLE_GURU_MAPEL)->pluck('id');
-            $this->notifyUsers(
-                $mapelIds,
-                $dispensation->id,
-                'Izin Siswa ACC Guru Piket',
-                "{$studentName} ({$className}) siap dipindai QR: {$qrToken}.",
-                'approved'
-            );
-
-            return $dispensation;
-        });
+        $updated = $this->dataService->approveDispensation(
+            $dispensation,
+            $user,
+            $validated['time_range'] ?? null,
+            $validated['decision_note'] ?? null,
+        );
 
         return response()->json([
             'message' => "Pengajuan {$dispensation->student?->name} disetujui & QR Code ({$updated->qr_token}) aktif!",
-            'dispensation' => $this->dataService->serializeDispensation($updated->fresh(), $user),
+            'dispensation' => $this->dataService->serializeDispensation($updated, $user),
             'bootstrap' => $this->dataService->buildBootstrapPayload($user->fresh()),
         ]);
     }
@@ -228,37 +183,7 @@ class DispensationController extends Controller
             'reject_reason.min' => 'Alasan penolakan minimal 5 karakter.',
         ]);
 
-        $dispensation->loadMissing(['student', 'schoolClass']);
-        $reason = trim($validated['reject_reason']);
-
-        DB::transaction(function () use ($dispensation, $user, $reason): void {
-            $dispensation->update([
-                'status' => Dispensation::STATUS_REJECTED,
-                'decided_by' => $user->id,
-                'decided_at' => now(),
-                'reject_reason' => $reason,
-                'decision_note' => "Ditolak Guru Piket: {$reason}",
-            ]);
-
-            $studentName = $dispensation->student?->name ?? 'Siswa';
-            $className = $dispensation->schoolClass?->name ?? '-';
-
-            $this->notifyUsers(
-                [$dispensation->student_id],
-                $dispensation->id,
-                'Pengajuan Ditolak Piket',
-                "Pengajuan \"{$dispensation->title}\" ditolak: {$reason}",
-                'rejected'
-            );
-
-            $this->notifyUsers(
-                $this->findHomeroomTeacherIds($dispensation->school_class_id),
-                $dispensation->id,
-                "Dispensasi {$className} Ditolak",
-                "Pengajuan {$studentName} ditolak Guru Piket: {$reason}",
-                'rejected'
-            );
-        });
+        $this->dataService->rejectDispensation($dispensation, $user, $validated['reject_reason']);
 
         return response()->json([
             'message' => "Pengajuan {$dispensation->student?->name} ditolak.",
@@ -348,7 +273,7 @@ class DispensationController extends Controller
                 'scanned_at' => now(),
             ]);
 
-            $this->notifyUsers(
+            $this->dataService->notifyUsers(
                 [$dispensation->student_id],
                 $dispensation->id,
                 'QR Diverifikasi Guru Mapel',
@@ -550,7 +475,7 @@ class DispensationController extends Controller
             return false;
         }
 
-        if (in_array($user->role, [User::ROLE_GURU_PIKET, User::ROLE_GURU_MAPEL], true)) {
+        if (in_array($user->role, [User::ROLE_GURU_PIKET, User::ROLE_GURU_MAPEL, User::ROLE_ADMIN], true)) {
             return true;
         }
 
@@ -565,43 +490,5 @@ class DispensationController extends Controller
         }
 
         return false;
-    }
-
-    private function findHomeroomTeacherIds(int $schoolClassId): array
-    {
-        $classTeacherId = SchoolClass::where('id', $schoolClassId)->value('homeroom_teacher_id');
-
-        return User::query()
-            ->where('role', User::ROLE_WALI_KELAS)
-            ->where(function ($query) use ($schoolClassId, $classTeacherId): void {
-                $query->where('school_class_id', $schoolClassId);
-                if ($classTeacherId) {
-                    $query->orWhere('id', $classTeacherId);
-                }
-            })
-            ->pluck('id')
-            ->all();
-    }
-
-    private function notifyUsers(iterable $userIds, int $dispensationId, string $title, string $body, string $type): void
-    {
-        $now = now();
-        $rows = [];
-        foreach (collect($userIds)->unique()->filter() as $uid) {
-            $rows[] = [
-                'user_id' => $uid,
-                'dispensation_id' => $dispensationId,
-                'title' => $title,
-                'body' => $body,
-                'type' => $type,
-                'is_read' => false,
-                'created_at' => $now,
-                'updated_at' => $now,
-            ];
-        }
-
-        if ($rows !== []) {
-            AppNotification::insert($rows);
-        }
     }
 }

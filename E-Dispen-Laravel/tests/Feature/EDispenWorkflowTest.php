@@ -459,4 +459,55 @@ class EDispenWorkflowTest extends TestCase
         $this->assertStringContainsString('Riwayat 4 Bulan Lalu', $csvBody);
         $this->assertStringNotContainsString('Riwayat 7 Bulan Lalu', $csvBody);
     }
+
+    public function test_admin_web_dashboard_connects_to_mobile_workflow(): void
+    {
+        $this->seed(DatabaseSeeder::class);
+
+        $siswa = User::where('email', 'siswa@sekolah.sch.id')->firstOrFail();
+        $admin = User::where('email', 'admin@sekolah.sch.id')->firstOrFail();
+
+        // Guest melihat halaman login admin, non-admin dilarang akses API admin
+        $this->get('/admin')->assertOk()->assertSee('Masuk Dashboard Admin');
+        $this->actingAs($siswa)->getJson('/admin/api/overview')->assertForbidden();
+
+        // Pendaftaran publik tidak boleh membuat role admin
+        $this->postJson('/register', [
+            'role' => 'admin',
+            'email' => 'fakeadmin@sekolah.sch.id',
+            'identity_number' => '99999999',
+            'name' => 'Fake Admin',
+            'password' => 'rahasia123',
+        ])->assertStatus(422);
+
+        // Login admin dan cek pengajuan siswa masuk ke overview
+        $this->postJson('/admin/login', [
+            'identifier' => 'admin@sekolah.sch.id',
+            'password' => 'password123',
+        ])->assertOk()->assertJsonPath('adminUser.role', 'admin');
+
+        $submitRes = $this->actingAs($siswa)->postJson('/api/siswa/dispensations', [
+            'category' => 'lomba',
+            'dispensation_date' => now()->toDateString(),
+            'reason' => 'Mengikuti lomba LKS tingkat provinsi.',
+        ])->assertCreated();
+        $dispId = $submitRes->json('dispensation.id');
+
+        $overview = $this->actingAs($admin)->getJson('/admin/api/overview')->assertOk();
+        $this->assertTrue(collect($overview->json('dispensations'))->contains('id', $dispId));
+
+        // Admin menyetujui dari web -> QR aktif & notif langsung masuk ke siswa (mobile)
+        $approveRes = $this->actingAs($admin)
+            ->postJson("/admin/api/dispensations/{$dispId}/approve")
+            ->assertOk();
+        $this->assertNotEmpty(
+            collect($approveRes->json('overview.dispensations'))->firstWhere('id', $dispId)['qrToken'] ?? null
+        );
+
+        $siswaBootstrap = $this->actingAs($siswa)->getJson('/api/bootstrap')->assertOk();
+        $siswaDisp = collect($siswaBootstrap->json('dashboard.items'))->firstWhere('id', $dispId);
+        $this->assertSame('approved', $siswaDisp['status']);
+        $this->assertNotEmpty($siswaDisp['qrToken']);
+        $this->assertTrue(AppNotification::where('user_id', $siswa->id)->where('dispensation_id', $dispId)->exists());
+    }
 }

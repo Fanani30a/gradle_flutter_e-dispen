@@ -3,12 +3,15 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
+import 'package:file_picker/file_picker.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
 import '../models/edispen_models.dart';
+import '../services/edispen_api_client.dart';
 import '../state/edispen_controller.dart';
 import '../theme/edispen_theme.dart';
 
@@ -2436,12 +2439,21 @@ class ProfileAccountSection extends StatefulWidget {
 }
 
 class _ProfileAccountSectionState extends State<ProfileAccountSection> {
-  Future<void> _pickAndCropAvatar() async {
+  Future<File?> _pickImageFile() async {
+    if (!kIsWeb && (Platform.isWindows || Platform.isLinux)) {
+      final picked = await FilePicker.pickFile(type: FileType.image);
+      return picked?.path != null ? File(picked!.path!) : null;
+    }
     final picker = ImagePicker();
     final picked = await picker.pickImage(source: ImageSource.gallery, imageQuality: 92);
-    if (picked == null || !mounted) return;
+    return picked != null ? File(picked.path) : null;
+  }
 
-    await _openCropperForFile(File(picked.path));
+  Future<void> _pickAndCropAvatar() async {
+    final file = await _pickImageFile();
+    if (file == null || !mounted) return;
+
+    await _openCropperForFile(file);
   }
 
   Future<void> _openCropperForFile(File sourceFile) async {
@@ -2454,11 +2466,7 @@ class _ProfileAccountSectionState extends State<ProfileAccountSection> {
       ),
       builder: (ctx) => _AvatarCropSheet(
         sourceFile: sourceFile,
-        onRepick: () async {
-          final picker = ImagePicker();
-          final next = await picker.pickImage(source: ImageSource.gallery, imageQuality: 92);
-          return next != null ? File(next.path) : null;
-        },
+        onRepick: _pickImageFile,
       ),
     );
 
@@ -3743,6 +3751,86 @@ void showPrivacyInfoDialog(BuildContext context) {
         TextButton(
           onPressed: () => Navigator.of(ctx).pop(),
           child: const Text('Mengerti', style: TextStyle(color: EDispenColors.crimson)),
+        ),
+      ],
+    ),
+  );
+}
+
+Future<void> showServerConfigDialog(
+  BuildContext context, {
+  required EDispenController controller,
+}) async {
+  final textCtrl = TextEditingController(text: controller.currentServerUrl);
+  await showDialog<void>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      backgroundColor: EDispenColors.surface,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+      title: const Text(
+        'Atur Alamat Server',
+        style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
+      ),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Pilih server agar aplikasi bisa berjalan tanpa kabel USB sesuai lokasi server Anda:',
+              style: TextStyle(fontSize: 12.5, color: EDispenColors.textMuted),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: textCtrl,
+              keyboardType: TextInputType.url,
+              decoration: InputDecoration(
+                labelText: 'URL Server Laravel',
+                hintText: EDispenApiClient.localWifiExampleUrl,
+                isDense: true,
+                border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+              ),
+            ),
+            const SizedBox(height: 12),
+            const Text(
+              'Preset Cepat:',
+              style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: EDispenColors.textMuted),
+            ),
+            const SizedBox(height: 6),
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                ActionChip(
+                  label: const Text('Vercel Online', style: TextStyle(fontSize: 11.5)),
+                  onPressed: () => textCtrl.text = EDispenApiClient.cloudServerUrl,
+                ),
+                ActionChip(
+                  label: const Text('Wi-Fi Laptop (Tanpa Kabel)', style: TextStyle(fontSize: 11.5)),
+                  onPressed: () => textCtrl.text = EDispenApiClient.localWifiExampleUrl,
+                ),
+                ActionChip(
+                  label: const Text('USB / Localhost', style: TextStyle(fontSize: 11.5)),
+                  onPressed: () => textCtrl.text = EDispenApiClient.localHostUrl,
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(ctx).pop(),
+          child: const Text('Batal', style: TextStyle(color: EDispenColors.textMuted)),
+        ),
+        FilledButton(
+          onPressed: () {
+            final url = textCtrl.text.trim();
+            Navigator.of(ctx).pop();
+            controller.changeServerUrl(url);
+          },
+          style: FilledButton.styleFrom(backgroundColor: EDispenColors.crimson),
+          child: const Text('Simpan & Hubungkan'),
         ),
       ],
     ),

@@ -58,6 +58,8 @@ class EnsureCloudDatabase extends Command
             if (User::query()->count() === 0) {
                 Artisan::call('db:seed', ['--force' => true]);
                 $this->info('Data awal 29 siswa XI PPLG 4 & akun demo berhasil diisi.');
+            } elseif (User::query()->where('role', User::ROLE_ADMIN)->doesntExist()) {
+                User::ensureDefaultAdmin();
             }
         } catch (Throwable $e) {
             $this->warn('Auto-migrasi PostgreSQL cloud dilewati: ' . $e->getMessage());

@@ -81,7 +81,7 @@ class AuthController extends Controller
     public function register(Request $request): JsonResponse
     {
         $validated = $request->validate([
-            'role' => ['required', Rule::in(array_keys(User::ROLES))],
+            'role' => ['required', Rule::in(array_keys(User::PUBLIC_ROLES))],
             'email' => ['required', 'email', 'max:255', 'unique:users,email'],
             'identity_number' => ['required', 'string', 'max:50', 'unique:users,identity_number'],
             'name' => ['required', 'string', 'max:120'],

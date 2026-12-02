@@ -18,12 +18,18 @@ class User extends Authenticatable
     public const ROLE_GURU_MAPEL = 'guru_mapel';
     public const ROLE_GURU_PIKET = 'guru_piket';
     public const ROLE_WALI_KELAS = 'wali_kelas';
+    public const ROLE_ADMIN = 'admin';
 
-    public const ROLES = [
+    public const PUBLIC_ROLES = [
         self::ROLE_SISWA => 'Siswa',
         self::ROLE_GURU_MAPEL => 'Guru Mapel',
         self::ROLE_GURU_PIKET => 'Guru Piket',
         self::ROLE_WALI_KELAS => 'Wali Kelas',
+    ];
+
+    public const ROLES = [
+        ...self::PUBLIC_ROLES,
+        self::ROLE_ADMIN => 'Admin Sekolah',
     ];
 
     protected $fillable = [
@@ -85,6 +91,24 @@ class User extends Authenticatable
     public function appNotifications(): HasMany
     {
         return $this->hasMany(AppNotification::class, 'user_id');
+    }
+
+    public static function ensureDefaultAdmin(): self
+    {
+        return self::query()->firstOrCreate(
+            ['email' => 'admin@sekolah.sch.id'],
+            [
+                'name' => 'Admin E-DISPEN Sekolah',
+                'username' => 'admin.edispen',
+                'role' => self::ROLE_ADMIN,
+                'identity_number' => '198001012010011001',
+                'gender' => 'L',
+                'subject_name' => 'Administrator Sistem',
+                'first_login_at' => now(),
+                'last_login_at' => now(),
+                'password' => 'password123',
+            ]
+        );
     }
 
     public function roleLabel(): string
