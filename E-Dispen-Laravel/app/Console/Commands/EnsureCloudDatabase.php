@@ -12,20 +12,20 @@ class EnsureCloudDatabase extends Command
 {
     protected $signature = 'edispen:ensure-database';
 
-    protected $description = 'Pastikan skema migrasi dan data awal XI PPLG 4 siap pada database MySQL.';
+    protected $description = 'Pastikan skema migrasi dan data awal XI PPLG 4 siap pada database MySQL atau PostgreSQL.';
 
     public function handle(): int
     {
         $driver = config('database.default');
-        if (! in_array($driver, ['mysql', 'mariadb'], true)) {
+        if (! in_array($driver, ['mysql', 'mariadb', 'pgsql'], true)) {
             return self::SUCCESS;
         }
 
-        $mysqlConfig = config("database.connections.{$driver}");
-        $hasTarget = ! empty($mysqlConfig['url']) || ! empty($mysqlConfig['host']);
+        $dbConfig = config("database.connections.{$driver}");
+        $hasTarget = ! empty($dbConfig['url']) || ! empty($dbConfig['host']);
 
         if (! $hasTarget) {
-            $this->line('Target MySQL belum dikonfigurasi; melewati auto-migrasi.');
+            $this->line('Target database cloud belum dikonfigurasi; melewati auto-migrasi.');
 
             return self::SUCCESS;
         }
@@ -40,7 +40,7 @@ class EnsureCloudDatabase extends Command
                 break;
             } catch (Throwable $e) {
                 if ($attempts >= $maxAttempts) {
-                    $this->warn('Gagal terhubung ke MySQL saat startup: ' . $e->getMessage());
+                    $this->warn('Gagal terhubung ke database saat startup: ' . $e->getMessage());
 
                     return self::SUCCESS;
                 }
@@ -50,7 +50,11 @@ class EnsureCloudDatabase extends Command
 
         $locked = false;
         try {
-            DB::connection($driver)->select("SELECT GET_LOCK('edispen_ensure_db', 10)");
+            if ($driver === 'pgsql') {
+                DB::connection($driver)->select('SELECT pg_advisory_lock(884201)');
+            } else {
+                DB::connection($driver)->select("SELECT GET_LOCK('edispen_ensure_db', 10)");
+            }
             $locked = true;
 
             Artisan::call('migrate', ['--force' => true]);
@@ -63,11 +67,15 @@ class EnsureCloudDatabase extends Command
                 User::ensureDefaultAdmin();
             }
         } catch (Throwable $e) {
-            $this->warn('Auto-migrasi MySQL dilewati: ' . $e->getMessage());
+            $this->warn('Auto-migrasi database dilewati: ' . $e->getMessage());
         } finally {
             if ($locked) {
                 try {
-                    DB::connection($driver)->select("SELECT RELEASE_LOCK('edispen_ensure_db')");
+                    if ($driver === 'pgsql') {
+                        DB::connection($driver)->select('SELECT pg_advisory_unlock(884201)');
+                    } else {
+                        DB::connection($driver)->select("SELECT RELEASE_LOCK('edispen_ensure_db')");
+                    }
                 } catch (Throwable) {
                 }
             }
