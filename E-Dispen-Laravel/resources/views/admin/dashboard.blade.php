@@ -853,10 +853,10 @@
         <div class="toolbar">
           <div class="pill-group" id="statusFilterPills">
             <button type="button" class="filter-pill active" data-status="all">Semua</button>
-            <button type="button" class="filter-pill" data-status="pending">Menunggu</button>
-            <button type="button" class="filter-pill" data-status="approved">Disetujui</button>
-            <button type="button" class="filter-pill" data-status="rejected">Ditolak</button>
-            <button type="button" class="filter-pill" data-status="cancelled">Dibatalkan</button>
+            <button type="button" class="filter-pill" data-status="pending">Pending · Menunggu</button>
+            <button type="button" class="filter-pill" data-status="approved">Approved · Disetujui</button>
+            <button type="button" class="filter-pill" data-status="rejected">Rejected · Ditolak</button>
+            <button type="button" class="filter-pill" data-status="cancelled">Cancelled · Dibatalkan</button>
           </div>
 
           <div class="search-controls">
@@ -1000,10 +1000,10 @@
 
       function statusBadge(item) {
         const map = {
-          pending: ['badge-pending', 'Menunggu'],
-          approved: ['badge-approved', 'Disetujui'],
-          rejected: ['badge-rejected', 'Ditolak'],
-          cancelled: ['badge-cancelled', 'Dibatalkan'],
+          pending: ['badge-pending', 'Pending · Menunggu'],
+          approved: ['badge-approved', 'Approved · Disetujui'],
+          rejected: ['badge-rejected', 'Rejected · Ditolak'],
+          cancelled: ['badge-cancelled', 'Cancelled · Dibatalkan'],
         };
         const [cls, lbl] = map[item.status] || ['badge-cancelled', item.statusLabel || item.status];
         return `<span class="badge ${cls}">${esc(lbl)}</span>`;

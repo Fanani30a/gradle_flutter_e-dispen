@@ -507,6 +507,7 @@ class EDispenWorkflowTest extends TestCase
         $siswaBootstrap = $this->actingAs($siswa)->getJson('/api/bootstrap')->assertOk();
         $siswaDisp = collect($siswaBootstrap->json('dashboard.items'))->firstWhere('id', $dispId);
         $this->assertSame('approved', $siswaDisp['status']);
+        $this->assertSame('Approved · Disetujui', $siswaDisp['statusLabel']);
         $this->assertNotEmpty($siswaDisp['qrToken']);
         $this->assertTrue(AppNotification::where('user_id', $siswa->id)->where('dispensation_id', $dispId)->exists());
 

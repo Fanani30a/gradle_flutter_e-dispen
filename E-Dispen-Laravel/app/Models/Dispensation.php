@@ -25,10 +25,10 @@ class Dispensation extends Model
     ];
 
     public const STATUS_LABELS = [
-        self::STATUS_PENDING => 'Menunggu',
-        self::STATUS_APPROVED => 'Disetujui',
-        self::STATUS_REJECTED => 'Ditolak',
-        self::STATUS_CANCELLED => 'Dibatalkan',
+        self::STATUS_PENDING => 'Pending · Menunggu',
+        self::STATUS_APPROVED => 'Approved · Disetujui',
+        self::STATUS_REJECTED => 'Rejected · Ditolak',
+        self::STATUS_CANCELLED => 'Cancelled · Dibatalkan',
     ];
 
     protected $fillable = [

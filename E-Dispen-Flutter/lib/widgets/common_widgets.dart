@@ -1570,19 +1570,19 @@ class StatusBadge extends StatelessWidget {
       case 'approved':
         bg = EDispenColors.approvedBg;
         fg = EDispenColors.approvedText;
-        fallback = 'Disetujui';
+        fallback = 'Approved · Disetujui';
       case 'rejected':
         bg = EDispenColors.rejectedBg;
         fg = EDispenColors.rejectedText;
-        fallback = 'Ditolak';
+        fallback = 'Rejected · Ditolak';
       case 'cancelled':
         bg = EDispenColors.cancelledBg;
         fg = EDispenColors.cancelledText;
-        fallback = 'Dibatalkan';
+        fallback = 'Cancelled · Dibatalkan';
       default:
         bg = EDispenColors.waitingBg;
         fg = EDispenColors.waitingText;
-        fallback = 'Menunggu';
+        fallback = 'Pending · Menunggu';
     }
 
     return Container(
