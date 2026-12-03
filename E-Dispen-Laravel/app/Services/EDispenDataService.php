@@ -730,6 +730,21 @@ class EDispenDataService
         });
     }
 
+    public function deleteDispensation(Dispensation $dispensation, DatabaseFileStorage $fileStorage): void
+    {
+        $attachmentPath = $dispensation->attachment_path;
+
+        DB::transaction(function () use ($dispensation): void {
+            $dispensation->scans()->delete();
+            AppNotification::where('dispensation_id', $dispensation->id)->delete();
+            $dispensation->delete();
+        });
+
+        if ($attachmentPath) {
+            $fileStorage->delete($attachmentPath);
+        }
+    }
+
     public function findHomeroomTeacherIds(int $schoolClassId): array
     {
         $classTeacherId = SchoolClass::where('id', $schoolClassId)->value('homeroom_teacher_id');

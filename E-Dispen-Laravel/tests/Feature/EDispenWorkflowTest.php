@@ -509,5 +509,22 @@ class EDispenWorkflowTest extends TestCase
         $this->assertSame('approved', $siswaDisp['status']);
         $this->assertNotEmpty($siswaDisp['qrToken']);
         $this->assertTrue(AppNotification::where('user_id', $siswa->id)->where('dispensation_id', $dispId)->exists());
+
+        // Elemen DB badge & Ekspor Rekap Excel di hero sudah dihapus dari halaman admin
+        $adminPage = $this->actingAs($admin)->get('/admin')->assertOk();
+        $adminPage->assertDontSee('dbConnectionBadge');
+        $adminPage->assertDontSee('Ekspor Rekap Excel');
+        $adminPage->assertSee('Hapus Permanen');
+
+        // Non-admin dilarang menghapus data dispensasi
+        $this->actingAs($siswa)->deleteJson("/admin/api/dispensations/{$dispId}")->assertForbidden();
+
+        // Admin dapat menghapus data dispensasi siswa beserta notifikasi terkait
+        $deleteRes = $this->actingAs($admin)
+            ->deleteJson("/admin/api/dispensations/{$dispId}")
+            ->assertOk();
+        $this->assertFalse(collect($deleteRes->json('overview.dispensations'))->contains('id', $dispId));
+        $this->assertDatabaseMissing('dispensations', ['id' => $dispId]);
+        $this->assertDatabaseMissing('app_notifications', ['dispensation_id' => $dispId]);
     }
 }

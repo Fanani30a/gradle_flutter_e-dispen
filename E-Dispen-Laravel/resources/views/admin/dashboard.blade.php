@@ -811,14 +811,8 @@
           <h2>Selamat Datang, {{ $adminUser['name'] }}</h2>
           <p>Semua pengajuan siswa dari aplikasi mobile/desktop, persetujuan QR Piket, dan hasil scan Guru Mapel tersinkron langsung di dashboard ini.</p>
         </div>
-        <div class="hero-cta-group" style="flex-direction:column;align-items:flex-end;">
-          <div id="dbConnectionBadge" style="padding:6px 12px;border-radius:999px;background:rgba(255,255,255,0.18);border:1px solid rgba(255,255,255,0.35);font-size:11.5px;font-weight:600;">
-            DB: {{ $overview['database']['label'] ?? '-' }}
-          </div>
-          <div style="display:flex;gap:10px;flex-wrap:wrap;">
-            <button type="button" id="jumpPendingBtn" class="btn btn-hero-white">Filter Menunggu (<span id="heroPendingCount">{{ $overview['stats']['pending'] }}</span>)</button>
-            <a href="/admin/export/csv" class="btn btn-hero-ghost">Ekspor Rekap Excel</a>
-          </div>
+        <div class="hero-cta-group">
+          <button type="button" id="jumpPendingBtn" class="btn btn-hero-white">Filter Menunggu (<span id="heroPendingCount">{{ $overview['stats']['pending'] }}</span>)</button>
         </div>
       </section>
 
@@ -950,6 +944,21 @@
       </div>
     </div>
 
+    <!-- Delete Confirm Modal -->
+    <div id="deleteModal" class="modal-overlay">
+      <div class="modal-card" style="max-width:420px;">
+        <h3 style="margin:0 0 6px;font-size:17px;color:var(--red-dark);">Hapus Data Dispensasi?</h3>
+        <p id="deleteModalTarget" style="margin:0 0 8px;font-size:13px;font-weight:600;color:var(--text);"></p>
+        <p style="margin:0 0 18px;font-size:12.5px;color:#64748b;line-height:1.55;">
+          Data pengajuan, log scan QR, dan lampiran terkait akan dihapus permanen dari database (termasuk di aplikasi mobile).
+        </p>
+        <div style="display:flex;gap:10px;justify-content:flex-end;">
+          <button type="button" class="btn btn-outline" onclick="closeDeleteModal()">Batal</button>
+          <button type="button" id="confirmDeleteBtn" class="btn btn-primary">Hapus Permanen</button>
+        </div>
+      </div>
+    </div>
+
     <!-- Logout Confirm Modal (seragam web & mobile) -->
     <div id="logoutModal" class="modal-overlay">
       <div class="modal-card logout-card">
@@ -974,6 +983,7 @@
         search: '',
         userRoleFilter: 'all',
         rejectId: null,
+        deleteId: null,
       };
 
       const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (m) => ({
@@ -1005,9 +1015,6 @@
 
         document.getElementById('syncStamp').textContent = `Sinkron: ${ov.generatedAt}`;
         document.getElementById('heroPendingCount').textContent = s.pending;
-        if (ov.database && ov.database.label) {
-          document.getElementById('dbConnectionBadge').textContent = `DB: ${ov.database.label}`;
-        }
 
         document.getElementById('kpiGrid').innerHTML = `
           <div class="kpi-card">
@@ -1143,6 +1150,7 @@
                 <div class="action-row">
                   ${actions}
                   <button type="button" class="btn btn-outline btn-sm" onclick="openDetailModal(${item.id})">Detail</button>
+                  <button type="button" class="btn btn-outline-red btn-sm" onclick="openDeleteModal(${item.id})">Hapus</button>
                 </div>
               </td>
             </tr>
@@ -1268,6 +1276,47 @@
       function closeDetailModal() {
         document.getElementById('detailModal').classList.remove('open');
       }
+
+      function openDeleteModal(id) {
+        const item = state.overview.dispensations.find((x) => x.id === id);
+        if (!item) return;
+        state.deleteId = id;
+        document.getElementById('deleteModalTarget').textContent =
+          `${item.studentName} (${item.className}) — ${item.title}`;
+        document.getElementById('deleteModal').classList.add('open');
+      }
+
+      function closeDeleteModal() {
+        state.deleteId = null;
+        document.getElementById('deleteModal').classList.remove('open');
+      }
+
+      document.getElementById('confirmDeleteBtn').addEventListener('click', async () => {
+        if (!state.deleteId) return;
+        const btn = document.getElementById('confirmDeleteBtn');
+        btn.disabled = true;
+        btn.textContent = 'Menghapus...';
+        try {
+          const res = await fetch(`/admin/api/dispensations/${state.deleteId}`, {
+            method: 'DELETE',
+            headers: {
+              'Accept': 'application/json',
+              'X-CSRF-TOKEN': csrfToken,
+            },
+          });
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.message || 'Gagal menghapus data dispensasi.');
+          closeDeleteModal();
+          state.overview = data.overview;
+          renderAll();
+          showToast(data.message);
+        } catch (err) {
+          showToast(err.message || 'Gagal menghapus data dispensasi.', true);
+        } finally {
+          btn.disabled = false;
+          btn.textContent = 'Hapus Permanen';
+        }
+      });
 
       function closeLogoutModal() {
         document.getElementById('logoutModal').classList.remove('open');

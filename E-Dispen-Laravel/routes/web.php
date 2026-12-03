@@ -60,5 +60,6 @@ Route::middleware('auth')->group(function (): void {
     Route::get('/admin/api/overview', [AdminDashboardController::class, 'overview'])->name('admin.api.overview');
     Route::post('/admin/api/dispensations/{dispensation}/approve', [AdminDashboardController::class, 'approve'])->name('admin.api.approve');
     Route::post('/admin/api/dispensations/{dispensation}/reject', [AdminDashboardController::class, 'reject'])->name('admin.api.reject');
+    Route::delete('/admin/api/dispensations/{dispensation}', [AdminDashboardController::class, 'destroy'])->name('admin.api.destroy');
     Route::get('/admin/export/csv', [AdminDashboardController::class, 'exportCsv'])->name('admin.export.csv');
 });

@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Dispensation;
 use App\Models\User;
+use App\Services\DatabaseFileStorage;
 use App\Services\EDispenDataService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -151,6 +152,24 @@ class AdminDashboardController extends Controller
 
         return response()->json([
             'message' => "Pengajuan {$updated->student?->name} ditolak dan notifikasi dikirim ke aplikasi mobile.",
+            'overview' => $this->dataService->buildAdminOverviewPayload(),
+        ]);
+    }
+
+    public function destroy(
+        Request $request,
+        Dispensation $dispensation,
+        DatabaseFileStorage $fileStorage,
+    ): JsonResponse {
+        $this->authorizeAdmin($request->user());
+
+        $dispensation->loadMissing('student');
+        $studentName = $dispensation->student?->name ?: 'Siswa';
+
+        $this->dataService->deleteDispensation($dispensation, $fileStorage);
+
+        return response()->json([
+            'message' => "Data dispensasi {$studentName} berhasil dihapus permanen.",
             'overview' => $this->dataService->buildAdminOverviewPayload(),
         ]);
     }
